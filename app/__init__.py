@@ -1,0 +1,1 @@
+"""CodeLens AI application package."""
