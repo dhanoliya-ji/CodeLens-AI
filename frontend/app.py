@@ -12,6 +12,17 @@ st.title("CodeLens AI")
 st.caption("Ask natural-language questions about any public GitHub repository with line-level citations.")
 
 
+def _extract_error_detail(resp: requests.Response) -> str:
+    """Safely extract an error message from JSON or plain-text HTTP responses."""
+    try:
+        data = resp.json()
+        if isinstance(data, dict) and "detail" in data:
+            return str(data["detail"])
+        return str(data)
+    except ValueError:
+        return resp.text or f"HTTP {resp.status_code}"
+
+
 def fetch_health() -> dict | None:
     try:
         resp = requests.get(f"{API_BASE_URL}/health", timeout=5)
@@ -61,7 +72,7 @@ with st.sidebar:
                         )
                         st.session_state["selected_repo"] = meta["repo_id"]
                     else:
-                        st.error(resp.json().get("detail", resp.text))
+                        st.error(_extract_error_detail(resp))
                 except requests.RequestException as exc:
                     st.error(f"Could not reach backend API at {API_BASE_URL}: {exc}")
 
@@ -89,10 +100,25 @@ with st.sidebar:
     top_k = st.slider("Retrieved Chunks (Top-K)", min_value=3, max_value=15, value=8)
 
     st.divider()
+    st.header("3. Free LLM API Key")
     health = fetch_health()
     if health:
-        st.caption(f"Backend: Online | LLM: `{health['llm_provider']}/{health['llm_model']}`")
+        if health.get("llm_configured"):
+            st.success(f"Backend: Online | `{health['llm_provider']}/{health['llm_model']}` (Key loaded from `.env`)")
+        else:
+            st.warning("No API key found in `.env`. Paste a free Gemini or Groq key below to chat:")
+        provider_choice = st.selectbox(
+            "Provider Override (optional)",
+            ["Use .env default", "gemini", "groq"],
+        )
+        api_key_input = st.text_input(
+            "API Key Override (optional)",
+            type="password",
+            placeholder="Paste Gemini or Groq key if not in .env",
+        )
     else:
+        provider_choice = "Use .env default"
+        api_key_input = ""
         st.error(f"Backend offline at `{API_BASE_URL}`. Start FastAPI with `uvicorn app.api.main:app --reload`.")
 
 
@@ -118,27 +144,32 @@ if question:
     if not selected_repo:
         st.warning("Please index and select a repository first.")
     else:
-        st.session_state["messages"].append({"role": "user", "content": question})
         with st.chat_message("user"):
             st.markdown(question)
 
         history = [
             {"role": m["role"], "content": m["content"]}
-            for m in st.session_state["messages"][:-1]
+            for m in st.session_state["messages"]
         ]
+
+        payload: dict[str, object] = {
+            "repo_id": selected_repo,
+            "question": question,
+            "history": history,
+            "top_k": top_k,
+            "language": None if language_filter == "All" else language_filter,
+        }
+        if provider_choice != "Use .env default":
+            payload["llm_provider"] = provider_choice
+        if api_key_input.strip():
+            payload["api_key"] = api_key_input.strip()
 
         with st.chat_message("assistant"):
             with st.spinner("Searching codebase and generating grounded answer..."):
                 try:
                     resp = requests.post(
                         f"{API_BASE_URL}/chat",
-                        json={
-                            "repo_id": selected_repo,
-                            "question": question,
-                            "history": history,
-                            "top_k": top_k,
-                            "language": None if language_filter == "All" else language_filter,
-                        },
+                        json=payload,
                         timeout=120,
                     )
                     if resp.ok:
@@ -156,6 +187,7 @@ if question:
                                 st.markdown(f"[View on GitHub (pinned commit)]({src['github_url']})")
                                 st.code(src["snippet"])
 
+                        st.session_state["messages"].append({"role": "user", "content": question})
                         st.session_state["messages"].append(
                             {
                                 "role": "assistant",
@@ -164,7 +196,6 @@ if question:
                             }
                         )
                     else:
-                        err = resp.json().get("detail", resp.text)
-                        st.error(f"Error: {err}")
+                        st.error(f"Error: {_extract_error_detail(resp)}")
                 except requests.RequestException as exc:
                     st.error(f"Request failed: {exc}")

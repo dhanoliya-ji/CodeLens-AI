@@ -122,7 +122,7 @@ class CodeQAService:
 
         structured_llm = self.llm.with_structured_output(StructuredLLMOutput)
         chain = QA_PROMPT | structured_llm
-        raw_output: StructuredLLMOutput = chain.invoke(
+        raw_output: StructuredLLMOutput | None = chain.invoke(
             {
                 "repository": meta.repo_id,
                 "commit_sha": meta.commit_sha[:8],
@@ -131,6 +131,16 @@ class CodeQAService:
                 "question": question,
             }
         )
+
+        if raw_output is None:
+            return GroundedAnswer(
+                repository=meta.repo_id,
+                commit_sha=meta.commit_sha,
+                answer="The LLM returned an empty structured response. Please try rephrasing your question.",
+                sources=[],
+                confidence="low",
+                insufficient_evidence=True,
+            )
 
         verified_sources = validate_citations(raw_output.sources, meta)
         return GroundedAnswer(

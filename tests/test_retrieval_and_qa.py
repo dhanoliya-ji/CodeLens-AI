@@ -191,5 +191,12 @@ def test_fastapi_endpoints_health_and_repositories(tmp_path: Path) -> None:
         data = repos_resp.json()
         assert len(data) == 1
         assert data[0]["repo_id"] == "demo/sample"
+
+        chat_resp = client.post(
+            "/chat",
+            json={"repo_id": "demo/sample", "question": "What does greet do?"},
+        )
+        assert chat_resp.status_code == 400
+        assert "API_KEY is missing" in chat_resp.json()["detail"]
     finally:
         app.dependency_overrides.clear()

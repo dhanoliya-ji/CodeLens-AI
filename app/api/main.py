@@ -2,11 +2,12 @@
 
 from fastapi import Depends, FastAPI, HTTPException
 
-from app.api.dependencies import get_index_service, get_qa_service
+from app.api.dependencies import get_index_service
 from app.api.schemas import ChatRequest, HealthResponse, IndexRepositoryRequest
 from app.config import get_logger, get_settings, setup_logging
 from app.ingestion import RepositoryIngestionError, RepositoryMetadata
-from app.services import CodeQAService, GroundedAnswer, RepositoryIndexService
+from app.services import CodeQAService, GroundedAnswer, RepositoryIndexService, create_chat_model
+from app.services.llm_factory import has_configured_api_key
 
 settings = get_settings()
 setup_logging(settings.log_level)
@@ -26,6 +27,7 @@ def health() -> HealthResponse:
         status="ok",
         llm_provider=settings.llm_provider,
         llm_model=settings.llm_model,
+        llm_configured=has_configured_api_key(settings),
         embedding_model=settings.embedding_model,
     )
 
@@ -62,7 +64,6 @@ def index_repository(
 def chat(
     payload: ChatRequest,
     index_service: RepositoryIndexService = Depends(get_index_service),
-    qa_service: CodeQAService = Depends(get_qa_service),
 ) -> GroundedAnswer:
     """Answer a developer question grounded in an indexed repository."""
     if "/" not in payload.repo_id:
@@ -75,6 +76,12 @@ def chat(
         raise HTTPException(status_code=404, detail=str(exc)) from exc
 
     try:
+        llm = create_chat_model(
+            settings,
+            provider_override=payload.llm_provider,
+            api_key_override=payload.api_key,
+        )
+        qa_service = CodeQAService(llm=llm)
         return qa_service.answer_question(
             indexed_repo=indexed_repo,
             question=payload.question,

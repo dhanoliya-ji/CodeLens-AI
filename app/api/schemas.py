@@ -27,6 +27,8 @@ class ChatRequest(BaseModel):
     history: list[ChatTurn] = Field(default_factory=list)
     top_k: int = Field(default=8, ge=1, le=20)
     language: str | None = Field(default=None)
+    llm_provider: Literal["gemini", "groq"] | None = Field(default=None)
+    api_key: str | None = Field(default=None)
 
 
 class HealthResponse(BaseModel):
@@ -35,4 +37,5 @@ class HealthResponse(BaseModel):
     status: str
     llm_provider: str
     llm_model: str
+    llm_configured: bool
     embedding_model: str
