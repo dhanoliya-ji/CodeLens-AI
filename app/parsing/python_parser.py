@@ -88,26 +88,33 @@ def parse_python_file(source_file: SourceFile) -> list[CodeChunk]:
             class_end = node.end_lineno or class_start
             class_doc = ast.get_docstring(node)
 
-            # Emit a class overview chunk (class header + docstring + attributes)
-            chunks.append(
-                CodeChunk(
-                    repository=source_file.repo_id,
-                    commit_sha=source_file.commit_sha,
-                    file_path=source_file.file_path,
-                    language="python",
-                    symbol=node.name,
-                    symbol_type="class",
-                    imports=imports,
-                    docstring=class_doc,
-                    start_line=class_start,
-                    end_line=class_end,
-                    content=_slice_lines(lines, class_start, class_end),
-                )
-            )
+            methods = [
+                item for item in node.body
+                if isinstance(item, (ast.FunctionDef, ast.AsyncFunctionDef))
+            ]
 
-            # Also emit individual method chunks with parent_symbol context
-            for item in node.body:
-                if isinstance(item, (ast.FunctionDef, ast.AsyncFunctionDef)):
+            if methods:
+                # Emit a concise class header chunk (signature + docstring + class attributes)
+                # so methods are not embedded twice.
+                first_method_start = _node_start_line(methods[0])
+                header_end = max(class_start, first_method_start - 1)
+                chunks.append(
+                    CodeChunk(
+                        repository=source_file.repo_id,
+                        commit_sha=source_file.commit_sha,
+                        file_path=source_file.file_path,
+                        language="python",
+                        symbol=node.name,
+                        symbol_type="class",
+                        imports=imports,
+                        docstring=class_doc,
+                        start_line=class_start,
+                        end_line=header_end,
+                        content=_slice_lines(lines, class_start, header_end),
+                    )
+                )
+
+                for item in methods:
                     m_start = _node_start_line(item)
                     m_end = item.end_lineno or m_start
                     chunks.append(
@@ -126,6 +133,22 @@ def parse_python_file(source_file: SourceFile) -> list[CodeChunk]:
                             content=_slice_lines(lines, m_start, m_end),
                         )
                     )
+            else:
+                chunks.append(
+                    CodeChunk(
+                        repository=source_file.repo_id,
+                        commit_sha=source_file.commit_sha,
+                        file_path=source_file.file_path,
+                        language="python",
+                        symbol=node.name,
+                        symbol_type="class",
+                        imports=imports,
+                        docstring=class_doc,
+                        start_line=class_start,
+                        end_line=class_end,
+                        content=_slice_lines(lines, class_start, class_end),
+                    )
+                )
 
     # If the file has no classes or functions (e.g., __init__.py, constants, scripts)
     if not chunks:

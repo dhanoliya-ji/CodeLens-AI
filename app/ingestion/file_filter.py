@@ -37,6 +37,12 @@ IGNORED_FILES: frozenset[str] = frozenset(
         ".env.local",
         ".DS_Store",
         "Thumbs.db",
+        "package-lock.json",
+        "yarn.lock",
+        "pnpm-lock.yaml",
+        "poetry.lock",
+        "uv.lock",
+        "Pipfile.lock",
     }
 )
 

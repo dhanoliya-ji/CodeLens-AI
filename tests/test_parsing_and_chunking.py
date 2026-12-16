@@ -31,7 +31,7 @@ def test_python_ast_extracts_classes_methods_functions_and_imports() -> None:
     chunks = parse_python_file(sf)
     symbols = [(c.symbol, c.symbol_type, c.parent_symbol, c.start_line, c.end_line) for c in chunks]
     assert ("helper", "function", None, 4, 6) in symbols
-    assert ("Calculator", "class", None, 8, 12) in symbols
+    assert ("Calculator", "class", None, 8, 10) in symbols
     assert ("add", "method", "Calculator", 11, 12) in symbols
     assert chunks[0].imports == ["import os", "from pathlib import Path"]
 

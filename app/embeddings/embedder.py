@@ -25,5 +25,5 @@ def create_embeddings(
     return HuggingFaceEmbeddings(
         model_name=model_name,
         model_kwargs={"device": resolved},
-        encode_kwargs={"normalize_embeddings": True},
+        encode_kwargs={"normalize_embeddings": True, "batch_size": 128},
     )
